@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatService } from './chat.service.js';
 import { LLM_PROVIDER } from './providers/llm-provider.token.js';
+import { ChatTask } from './dto/chat-request.dto.js';
 
 describe('ChatService', () => {
   let chatService: ChatService;
@@ -37,10 +38,10 @@ describe('ChatService', () => {
       JSON.stringify(mockResponse),
     );
 
-    const result = await chatService.sendMessage('Summarize expenses');
+    const result = await chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS);
 
     expect(mockLlmProvider.generateResponse).toHaveBeenCalledWith(
-      'Summarize expenses',
+      expect.stringContaining('Summarize expenses'),
     );
 
     expect(result).toEqual(mockResponse);
@@ -51,7 +52,7 @@ describe('ChatService', () => {
       'This is not valid JSON',
     );
 
-    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+    await expect(chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS)).rejects.toThrow(
       'The AI provider returned invalid JSON after retry.',
     );
   });
@@ -65,7 +66,7 @@ describe('ChatService', () => {
       }),
     );
 
-    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+    await expect(chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS)).rejects.toThrow(
       'The AI provider returned an invalid response after retry.',
     );
   });
@@ -79,7 +80,7 @@ describe('ChatService', () => {
       }),
     );
 
-    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+    await expect(chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS)).rejects.toThrow(
       'The AI provider returned an invalid response after retry.',
     );
   });
@@ -95,7 +96,7 @@ describe('ChatService', () => {
         }),
       );
 
-    const result = await chatService.sendMessage('Summarize expenses');
+    const result = await chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS);
 
     expect(mockLlmProvider.generateResponse).toHaveBeenCalledTimes(2);
     expect(result.totalExpense).toBe(15000);
@@ -106,10 +107,28 @@ describe('ChatService', () => {
       .mockResolvedValueOnce('invalid JSON')
       .mockResolvedValueOnce('invalid JSON');
 
-    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+    await expect(chatService.sendMessage('Summarize expenses', ChatTask.EXPENSE_ANALYSIS)).rejects.toThrow(
       'The AI provider returned invalid JSON after retry.',
     );
 
     expect(mockLlmProvider.generateResponse).toHaveBeenCalledTimes(2);
+  });
+
+  it('should return a valid general chat response', async () => {
+    const mockResponse = {
+      answer: 'RAG retrieves relevant external information for an LLM.',
+    };
+
+    mockLlmProvider.generateResponse.mockResolvedValue(
+      JSON.stringify(mockResponse),
+    );
+
+    const result = await chatService.sendMessage(
+      'Explain RAG',
+      ChatTask.GENERAL_CHAT,
+    );
+
+    expect(result).toEqual(mockResponse);
+    expect(mockLlmProvider.generateResponse).toHaveBeenCalledTimes(1);
   });
 });
