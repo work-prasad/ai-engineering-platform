@@ -1,4 +1,3 @@
-
 import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatService } from './chat.service.js';
@@ -28,15 +27,89 @@ describe('ChatService', () => {
   });
 
   it('should delegate the message to the LLM provider', async () => {
+    const mockResponse = {
+      totalExpense: 15000,
+      currency: 'INR',
+      confidence: 'high',
+    };
+
     mockLlmProvider.generateResponse.mockResolvedValue(
-      'This is a test AI response',
+      JSON.stringify(mockResponse),
     );
 
-    const result = await chatService.sendMessage('Explain RAG');
+    const result = await chatService.sendMessage('Summarize expenses');
 
     expect(mockLlmProvider.generateResponse).toHaveBeenCalledWith(
-      'Explain RAG',
+      'Summarize expenses',
     );
-    expect(result).toBe('This is a test AI response');
+
+    expect(result).toEqual(mockResponse);
+  });
+
+  it('should reject malformed JSON from the LLM provider', async () => {
+    mockLlmProvider.generateResponse.mockResolvedValue(
+      'This is not valid JSON',
+    );
+
+    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+      'The AI provider returned invalid JSON after retry.',
+    );
+  });
+
+  it('should reject an invalid confidence value', async () => {
+    mockLlmProvider.generateResponse.mockResolvedValue(
+      JSON.stringify({
+        totalExpense: 15000,
+        currency: 'INR',
+        confidence: 'very-high',
+      }),
+    );
+
+    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+      'The AI provider returned an invalid response after retry.',
+    );
+  });
+
+  it('should reject a negative expense amount', async () => {
+    mockLlmProvider.generateResponse.mockResolvedValue(
+      JSON.stringify({
+        totalExpense: -15000,
+        currency: 'INR',
+        confidence: 'high',
+      }),
+    );
+
+    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+      'The AI provider returned an invalid response after retry.',
+    );
+  });
+
+  it('should retry and return a valid response', async () => {
+    mockLlmProvider.generateResponse
+      .mockResolvedValueOnce('invalid JSON')
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          totalExpense: 15000,
+          currency: 'INR',
+          confidence: 'high',
+        }),
+      );
+
+    const result = await chatService.sendMessage('Summarize expenses');
+
+    expect(mockLlmProvider.generateResponse).toHaveBeenCalledTimes(2);
+    expect(result.totalExpense).toBe(15000);
+  });
+
+  it('should stop after two invalid responses', async () => {
+    mockLlmProvider.generateResponse
+      .mockResolvedValueOnce('invalid JSON')
+      .mockResolvedValueOnce('invalid JSON');
+
+    await expect(chatService.sendMessage('Summarize expenses')).rejects.toThrow(
+      'The AI provider returned invalid JSON after retry.',
+    );
+
+    expect(mockLlmProvider.generateResponse).toHaveBeenCalledTimes(2);
   });
 });
